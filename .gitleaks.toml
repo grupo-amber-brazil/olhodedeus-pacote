@@ -1,0 +1,30 @@
+# Padrão da casa: as regras do gitleaks, mais as duas que faltam nele.
+# Falso positivo: libere o valor exato em .gitleaksignore ou uma allowlist aqui, nunca a pasta inteira.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "url-com-senha"
+description = "Endereço de banco ou fila com senha"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|rediss?|mongodb(?:\+srv)?|amqps?)://[^:\s/@"'`]*:([^\s/@"'`]{8,})@([^\s/:"'`?]+)'''
+secretGroup = 1
+keywords = ["postgres", "mysql", "redis", "mongodb", "amqp"]
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|postgres|redis|db|host|servidor)$''',
+  '''(?i)\.(?:invalid|example|test|local|example\.com)$''',
+  '''(?i):(?:password|senha|postgres|yourpassword)@''',
+  ''':[^@]*(?:\$\{|\$[A-Z(]|<[^>]*>|\{\{|\*{3}|\.{3}|…|%s)[^@]*@''',
+]
+
+[[rules]]
+id = "senha-em-portugues"
+description = "Senha escrita no código"
+regex = '''(?i)\b[a-z0-9_]*senha[a-z0-9_]*["']?\s*[:=]\s*["']([a-z0-9!@#$%^&*_+/=.-]{12,})["']'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["senha"]
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = ['''^[a-z.\-_/]+$''', '''(?i)(?:teste|exemplo|fals[ao]|fict|mentira|descart|local)''']
