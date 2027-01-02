@@ -207,7 +207,7 @@ before(async () => {
 });
 
 after(() => {
-  for (const f of filhos) f.kill();
+  for (const f of filhos) f.kill("SIGKILL"); // O pacote ouve o SIGTERM e deixa o encerramento para a aplicação.
   ingest.close();
   ingest.closeAllConnections();
 });
