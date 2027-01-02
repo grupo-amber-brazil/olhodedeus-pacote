@@ -23,8 +23,18 @@ const servidor = http.createServer((req, res) => {
       attributes: { "http.method": "GET", "http.route": "/etapa", "http.status_code": 200 },
     }).end();
   }
+  if (url.startsWith("/lanca")) {
+    setTimeout(() => req.socket.destroy(), 20);
+    throw new Error("falhou");
+  }
   const espera = url.startsWith("/lento") ? 150 : 0;
   setTimeout(() => res.end("ok"), espera);
+});
+process.on("uncaughtException", () => {});
+servidor.on("upgrade", (req, socket) => {
+  if (req.url === "/ws-aceito") socket.write("HTTP/1.1 101 Switching Protocols\r\n\r\n");
+  if (req.url === "/ws-recusado") socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+  socket.end();
 });
 servidor.listen(0, "127.0.0.1", () => {
   const endereco = servidor.address();

@@ -59,6 +59,8 @@ export function semDadosPessoais(payload) {
 // O ingest recusa o evento inteiro quando um destes campos passa do teto. Sem o corte, `?x=AAAA…` bastava para um
 // request sumir do registro. Espelho de `src/lib/ingest/event-schema.ts` do Olho de Deus.
 const TETOS = { name: 512, path: 4096, userAgent: 2048, errorMessage: 2048, errorStack: 16384 };
+/** 24 h: uma conexao longa pode durar mais. */
+const DURACAO_MAX_MS = 86_400_000;
 /** Sempre o ultimo passo, depois das mascaras. */
 export function dentroDosTetos(payload) {
     const cortado = { ...payload };
@@ -68,6 +70,8 @@ export function dentroDosTetos(payload) {
         if (typeof v === "string" && v.length > teto)
             cortado[campo] = v.slice(0, teto).replace(/[\uD800-\uDBFF]$/, "");
     }
+    if (typeof cortado.durationMs === "number")
+        cortado.durationMs = Math.min(cortado.durationMs, DURACAO_MAX_MS);
     return cortado;
 }
 // ── 429 do ingest ─────────────────────────────────────────────────────────────

@@ -6,6 +6,7 @@ import { connect, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { dentroDosTetos } from "../src/config.js";
+import { mascararDadosPessoais } from "../src/dados-pessoais.js";
 import { ehDoCloudflare } from "../src/cloudflare-ranges.js";
 import { lerRequest, normalizarIp } from "../src/request-hook.js";
 
@@ -137,12 +138,23 @@ test("localização fora do formato não vai", () => {
 
 test("corte: cada campo no teto do ingest, sem partir um par UTF-16", () => {
   const longo = "a".repeat(20_000);
+  assert.equal(dentroDosTetos({ durationMs: 90_000_000 }).durationMs, 86_400_000);
   const e = dentroDosTetos({ name: longo, path: longo, userAgent: longo, errorMessage: longo, errorStack: longo, userId: "u" });
   assert.deepEqual(
     [e.name, e.path, e.userAgent, e.errorMessage, e.errorStack].map((v) => (v as string).length),
     [512, 4096, 2048, 2048, 16384],
   );
   assert.equal(dentroDosTetos({ name: "a".repeat(511) + "😀" }).name, "a".repeat(511));
+});
+
+test("máscara: URL hostil de 15 mil caracteres custa tempo linear, e e-mails colados saem os dois", () => {
+  for (const hostil of [`/${"a".repeat(15_000)}/@`, `/@${"1.".repeat(7_500)}`, `/${"55 ".repeat(5_000)}@`]) {
+    const inicio = performance.now();
+    for (let i = 0; i < 20; i++) mascararDadosPessoais(hostil);
+    const cada = (performance.now() - inicio) / 20;
+    assert.ok(cada < 5, `${hostil.slice(0, 10)}: ${cada} ms`);
+  }
+  assert.equal(mascararDadosPessoais("maria@gmail.com%2Cjoao@gmail.com-x"), "******-x");
 });
 
 // ── servidor de verdade, com o HttpInstrumentation ────────────────────────────
@@ -314,6 +326,8 @@ function pedirCru(modo: "web" | "worker", linha: string, cabecalhos: string[]): 
   });
 }
 
+const UPGRADE = ["Host: a", "Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Key: x", "Sec-WebSocket-Version: 13"];
+
 const ESTRANHOS: [string, string, string[]][] = [
   ["endereço absoluto", "GET http://outro.exemplo/x HTTP/1.1", ["Host: a"]],
   ["duas barras", "GET // HTTP/1.1", ["Host: a"]],
@@ -337,3 +351,35 @@ for (const modo of ["web", "worker"] as const) {
     }
   });
 }
+
+for (const modo of ["web", "worker"] as const) {
+  test(`${modo}: pedido de websocket deixa linha, com IP e com o status quando há resposta`, async () => {
+    for (const [i, [caminho, status]] of ([["/ws-aceito", 101], ["/ws-recusado", 403], ["/ws-mudo", undefined]] as const).entries()) {
+      const trace = `${modo === "web" ? "3" : "4"}${i}`.padEnd(32, "5");
+      await pedirCru(modo, `GET ${caminho} HTTP/1.1`, [
+        ...UPGRADE, `traceparent: 00-${trace}-b7ad6b7169203331-00`, "X-Forwarded-For: 1.2.3.4, 203.0.113.9", "User-Agent: sonda",
+      ]);
+      const [e] = await eventosDo(trace, 1);
+      assert.deepEqual([e.clientIp, e.connIp, e.httpStatus, e.path, e.userAgent], ["203.0.113.9", "203.0.113.9", status, caminho, "sonda"]);
+    }
+  });
+
+  test(`${modo}: handler que lança deixa linha com erro`, async () => {
+    const trace = (modo === "web" ? "7" : "8").repeat(32);
+    await pedir(modo, "/lanca", { ...FORJADO, traceparent: `00-${trace}-b7ad6b7169203331-01` }).catch(() => {});
+    const [e] = await eventosDo(trace, 1);
+    assert.deepEqual([e.status, e.clientIp], ["error", "203.0.113.9"]);
+  });
+}
+
+test("etapa interna não herda a localização de outro request do mesmo trace", async () => {
+  const trace = "9".repeat(32);
+  const traceparent = `00-${trace}-b7ad6b7169203331-01`;
+  // O primeiro ainda está aberto quando o segundo chega.
+  const primeiro = pedir("web", "/lento", { traceparent, "x-forwarded-for": "172.70.1.1", "cf-connecting-ip": "177.10.20.30", "cf-ipcountry": "BR" });
+  await new Promise((r) => setTimeout(r, 50));
+  await Promise.all([primeiro, pedir("web", "/com-etapa", { traceparent, "x-forwarded-for": "203.0.113.9" })]);
+  const eventos = await eventosDo(trace, 3);
+  const etapa = eventos.find((e) => e.path === "/etapa");
+  assert.deepEqual([etapa?.clientIp, etapa?.geoCountry], ["203.0.113.9", undefined]);
+});

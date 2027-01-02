@@ -33,6 +33,18 @@ function ipDaConexao(request) {
     const ultimo = texto(request.headers, "x-forwarded-for")?.split(",").pop();
     return normalizarIp(ultimo) ?? normalizarIp(request.socket?.remoteAddress);
 }
+/** Apaga do mapa por trace a localização que outro request, com o mesmo `traceparent`, tenha deixado. */
+const SEM_GEO = {
+    geoCountry: undefined,
+    geoRegion: undefined,
+    geoRegionCode: undefined,
+    geoCity: undefined,
+    geoContinent: undefined,
+    geoLat: undefined,
+    geoLon: undefined,
+    geoPostalCode: undefined,
+    geoTimezone: undefined,
+};
 function curto(valor, max) {
     const v = valor?.trim();
     return v && v.length <= max ? v : undefined;
@@ -100,6 +112,7 @@ export function godeyeRequestHook(span, request) {
     terminaSoComDesfecho(span);
     const { connIp: _soNaLinhaDeFora, ...paraAsEtapas } = dados;
     setTraceEnrichment(span.spanContext().traceId, {
+        ...SEM_GEO,
         ...paraAsEtapas,
         userAgent: request.headers["user-agent"],
     });

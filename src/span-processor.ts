@@ -1,4 +1,4 @@
-import { SpanKind } from "@opentelemetry/api";
+import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { ExportResultCode, type ExportResult } from "@opentelemetry/core";
 import {
   BatchSpanProcessor,
@@ -215,22 +215,16 @@ function spanToPayloadCru(
     const statusRaw = a["http.response.status_code"] ?? a["http.status_code"];
     const httpStatus =
       typeof statusRaw === "number" ? statusRaw : Number(statusRaw);
-    // Sem status HTTP valido nao da pra emitir: o ingest valida `min(100)` e —
-    // como o BatchSpanProcessor manda o lote inteiro num array so — um item
-    // reprovado derruba TODOS os eventos do mesmo POST (400 no lote). Era o que
-    // acontecia com o span nativo do Next 14 (scope "next.js"), que e SERVER e
-    // tem http.method mas NAO carrega status code: virava httpStatus 0 e zerava
-    // o batch. Descartar aqui e seguro porque o span irmao do
-    // instrumentation-http (registrado em register-web.ts) cobre a mesma
-    // requisicao COM status. Espelha o guard que o ramo http_out ja fazia.
-    if (!(httpStatus >= 100 && httpStatus <= 599)) {
-      return null;
-    }
-
+    const temStatus = httpStatus >= 100 && httpStatus <= 599;
     // A linha de fora leva o que o hook DELA resolveu; a etapa interna do Next, que nao tem hook, leva o do mapa por
     // trace. `client.address` e `http.client_ip` nao servem: sao o primeiro item do x-forwarded-for, que o visitante
     // escreve.
     const doHook = lerDoSpan(span);
+    // Sem status e sem hook e o span nativo do Next 14 (scope "next.js"): o irmao do instrumentation-http cobre a mesma
+    // requisicao COM status. Com hook e a linha de fora que terminou em erro ou sem resposta: sai sem `httpStatus`.
+    if (!temStatus && !doHook) {
+      return null;
+    }
     const enrich = enrichByTrace.get(sc.traceId);
     enrichByTrace.delete(sc.traceId);
     const origem = doHook ?? enrich;
@@ -243,11 +237,11 @@ function spanToPayloadCru(
       source,
       type: "http",
       name: `${method} ${path}`,
-      status: httpStatus >= 500 ? "error" : "ok",
+      status: httpStatus >= 500 || span.status?.code === SpanStatusCode.ERROR ? "error" : "ok",
       durationMs: hrToMs(span.startTime, span.endTime),
       method,
       path,
-      httpStatus,
+      httpStatus: temStatus ? httpStatus : undefined,
       requestId: sc.traceId,
       // colunas de trace: amarram os db_query filhos a este request no waterfall.
       traceId: sc.traceId,

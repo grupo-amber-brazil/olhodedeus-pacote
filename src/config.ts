@@ -83,6 +83,9 @@ export function semDadosPessoais(payload: GodeyePayload): GodeyePayload {
 
 const TETOS = { name: 512, path: 4096, userAgent: 2048, errorMessage: 2048, errorStack: 16384 } as const;
 
+/** 24 h: uma conexao longa pode durar mais. */
+const DURACAO_MAX_MS = 86_400_000;
+
 /** Sempre o ultimo passo, depois das mascaras. */
 export function dentroDosTetos(payload: GodeyePayload): GodeyePayload {
   const cortado: GodeyePayload = { ...payload };
@@ -91,6 +94,7 @@ export function dentroDosTetos(payload: GodeyePayload): GodeyePayload {
     // O `replace` tira a metade de um par UTF-16 que o corte tenha separado.
     if (typeof v === "string" && v.length > teto) cortado[campo] = v.slice(0, teto).replace(/[\uD800-\uDBFF]$/, "");
   }
+  if (typeof cortado.durationMs === "number") cortado.durationMs = Math.min(cortado.durationMs, DURACAO_MAX_MS);
   return cortado;
 }
 

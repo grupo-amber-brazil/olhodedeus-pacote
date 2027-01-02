@@ -19,6 +19,7 @@ import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 import { configureGodeye, sendGodeyeEvent } from "./config.js";
 import { godeyeRequestHook } from "./request-hook.js";
 import { createGodeyeBatchProcessor } from "./span-processor.js";
+import { observarUpgrades } from "./upgrade.js";
 export async function registerGodeyeWorker(options) {
     configureGodeye(options);
     const provider = new NodeTracerProvider({
@@ -36,6 +37,7 @@ export async function registerGodeyeWorker(options) {
         tracerProvider: provider,
         instrumentations: [new HttpInstrumentation({ requestHook: godeyeRequestHook }), new UndiciInstrumentation()],
     });
+    observarUpgrades();
     console.log("[godeye] worker OTel registered, source=", options.source);
     // Flush final no SIGTERM/SIGINT (Railway) pra nao perder o ultimo lote.
     const forceFlush = async () => {

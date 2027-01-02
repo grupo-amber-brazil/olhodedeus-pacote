@@ -17,7 +17,10 @@ export const MASCARA = "***";
 export const REDIS_STATEMENT_MAX = 300;
 export const REDIS_ARGS_OMITIDOS = "[args omitidos]";
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+// ⚠️ A máscara roda sobre a URL que o visitante escreve, antes do corte: cada expressão aqui tem de custar tempo linear.
+// Esta casa o trecho inteiro e diz no grupo se há um domínio depois. Com o `@` obrigatório, a busca recomeçaria em cada
+// letra do trecho: 15 mil letras seguidas custavam ~130 ms.
+const TALVEZ_EMAIL = /[A-Za-z0-9._%+-]+(@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})?/g;
 
 // Telefone brasileiro COM o 55: 5548999998888, +55 48 99999-8888, +55 (48) 9999-8888. Sem o 55, 10 ou 11 dígitos se
 // confundem com id e timestamp. Letra ou dígito colado de um dos lados não casa: protege hash, uuid e id longo.
@@ -33,7 +36,7 @@ const CPF = /(?<![0-9])[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}(?![0-9])/g;
  */
 export function mascararDadosPessoais(texto: string): string {
   let s = texto;
-  if (s.includes("@")) s = s.replace(EMAIL, MASCARA);
+  if (s.includes("@")) s = s.replace(TALVEZ_EMAIL, (trecho, dominio) => (dominio ? MASCARA : trecho));
   if (s.includes("55")) s = s.replace(TELEFONE, MASCARA);
   if (s.includes("-")) s = s.replace(CPF, MASCARA);
   return s;

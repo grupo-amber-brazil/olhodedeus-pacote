@@ -34,9 +34,11 @@ export async function registerGodeye(options: GodeyeOptions): Promise<void> {
       const { HttpInstrumentation } = await import(
         "@opentelemetry/instrumentation-http"
       );
-      // ⚠️ Nunca import estatico: o modulo usa `node:net`, e o `next build` de app com middleware quebra
+      // ⚠️ Nunca import estatico: os modulos usam `node:net` e `node:http`, e o `next build` de app com middleware quebra
       // (`UnhandledSchemeError: Reading from "node:net"`).
       const { godeyeRequestHook } = await import("./request-hook.js");
+      const { observarUpgrades } = await import("./upgrade.js");
+      observarUpgrades();
       instrumentations.push(
         new HttpInstrumentation({ requestHook: godeyeRequestHook }),
       );

@@ -36,6 +36,19 @@ function ipDaConexao(request: IncomingMessage): string | undefined {
   return normalizarIp(ultimo) ?? normalizarIp(request.socket?.remoteAddress);
 }
 
+/** Apaga do mapa por trace a localização que outro request, com o mesmo `traceparent`, tenha deixado. */
+const SEM_GEO: { [K in keyof Required<GeoDoRequest>]: undefined } = {
+  geoCountry: undefined,
+  geoRegion: undefined,
+  geoRegionCode: undefined,
+  geoCity: undefined,
+  geoContinent: undefined,
+  geoLat: undefined,
+  geoLon: undefined,
+  geoPostalCode: undefined,
+  geoTimezone: undefined,
+};
+
 function curto(valor: string | undefined, max: number): string | undefined {
   const v = valor?.trim();
   return v && v.length <= max ? v : undefined;
@@ -106,6 +119,7 @@ export function godeyeRequestHook(span: Span, request: IncomingMessage | ClientR
 
   const { connIp: _soNaLinhaDeFora, ...paraAsEtapas } = dados;
   setTraceEnrichment(span.spanContext().traceId, {
+    ...SEM_GEO,
     ...paraAsEtapas,
     userAgent: request.headers["user-agent"],
   });

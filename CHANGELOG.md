@@ -29,6 +29,10 @@ se for _nenhuma_, atualizar é só trocar a tag (ver
   - dois requests simultâneos com o mesmo `traceparent` no registro web: o `@vercel/otel` fechava o segundo sem status
     quando o primeiro terminava.
 
+  - `Upgrade: websocket`, que o Next atende fora do evento `request`;
+  - request que terminou em erro ou sem resposta: sai sem `httpStatus`.
+- **URL hostil gastando CPU do app:** a máscara de e-mail custava o quadrado do tamanho (15 mil letras, ~130 ms).
+
 ### Adicionado
 
 - `connIp`, o IP de quem abriu a conexão, só na linha de fora do request. É o sinal de que `clientIp` seguiu a regra nova.
