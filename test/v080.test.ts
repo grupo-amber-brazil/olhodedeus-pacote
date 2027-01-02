@@ -5,7 +5,7 @@ import http, { type IncomingMessage } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { dentroDosTetos } from "../src/config.js";
+import { dentroDosTetos, semDadosPessoais } from "../src/config.js";
 import { mascararDadosPessoais } from "../src/dados-pessoais.js";
 import { ehDoCloudflare } from "../src/cloudflare-ranges.js";
 import { lerRequest, normalizarIp } from "../src/request-hook.js";
@@ -157,6 +157,18 @@ test("máscara: URL hostil de 15 mil caracteres custa tempo linear, e e-mails co
   assert.equal(mascararDadosPessoais("maria@gmail.com%2Cjoao@gmail.com-x"), "******-x");
 });
 
+test("senha, Bearer e JWT atravessando o teto saem ***, nunca um pedaço", () => {
+  const jwt = `eyJhbGciOiJ9.eyJzdWIiOiJ9.${"s".repeat(60)}`;
+  for (const [segredo, pedaco] of [["postgres://dono:segredo-do-banco@db:5432/x", "segredo"], [`Bearer ${"k".repeat(60)}`, "kkk"], [jwt, "eyJ"]]) {
+    for (const recuo of [5, 15, 25, 40]) {
+      const erro = `${"a ".repeat(1_100).slice(0, 2_048 - recuo)} ${segredo}`;
+      const saida = dentroDosTetos(semDadosPessoais({ errorMessage: erro })).errorMessage as string;
+      assert.ok(!saida.includes(pedaco), `${segredo.slice(0, 12)} recuo ${recuo}: ${saida.slice(-45)}`);
+      assert.ok(saida.length <= 2_048);
+    }
+  }
+});
+
 // ── servidor de verdade, com o HttpInstrumentation ────────────────────────────
 
 const recebidos: Evento[] = [];
@@ -224,6 +236,8 @@ function pedir(modo: "web" | "worker", path: string, headers: Record<string, str
     }).on("error", erro);
   });
 }
+
+const eventosAgora = (trace: string) => recebidos.filter((e) => e.type === "http" && e.traceId === trace).length;
 
 async function eventosDo(trace: string, esperados: number): Promise<Evento[]> {
   const limite = Date.now() + 8_000;
@@ -323,6 +337,7 @@ function pedirCru(modo: "web" | "worker", linha: string, cabecalhos: string[]): 
     s.on("error", erro);
     s.on("close", () => ok());
     s.resume();
+    if (linha.includes("/ws-sem-rota")) setTimeout(() => s.destroy(), 100);
   });
 }
 
@@ -354,13 +369,14 @@ for (const modo of ["web", "worker"] as const) {
 
 for (const modo of ["web", "worker"] as const) {
   test(`${modo}: pedido de websocket deixa linha, com IP e com o status quando há resposta`, async () => {
-    for (const [i, [caminho, status]] of ([["/ws-aceito", 101], ["/ws-recusado", 403], ["/ws-mudo", undefined]] as const).entries()) {
+    for (const [i, [caminho, status]] of ([["/ws-aceito", 101], ["/ws-recusado", 403], ["/ws-mudo", undefined], ["/ws-sem-rota", undefined]] as const).entries()) {
       const trace = `${modo === "web" ? "3" : "4"}${i}`.padEnd(32, "5");
       await pedirCru(modo, `GET ${caminho} HTTP/1.1`, [
         ...UPGRADE, `traceparent: 00-${trace}-b7ad6b7169203331-00`, "X-Forwarded-For: 1.2.3.4, 203.0.113.9", "User-Agent: sonda",
       ]);
       const [e] = await eventosDo(trace, 1);
       assert.deepEqual([e.clientIp, e.connIp, e.httpStatus, e.path, e.userAgent], ["203.0.113.9", "203.0.113.9", status, caminho, "sonda"]);
+      assert.equal(eventosAgora(trace), 1);
     }
   });
 

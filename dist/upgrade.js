@@ -5,6 +5,7 @@ import { context, propagation, ROOT_CONTEXT, SpanKind, trace } from "@openteleme
 import http from "node:http";
 import { godeyeRequestHook } from "./request-hook.js";
 const JA_OBSERVADO = Symbol.for("godeye.upgrade");
+const PRAZO_MS = 5_000;
 /** Status da primeira linha que o servidor escreve no socket: `HTTP/1.1 101 Switching Protocols`. */
 function statusDa(resposta) {
     const inicio = typeof resposta === "string" ? resposta.slice(0, 16) : Buffer.isBuffer(resposta) ? resposta.toString("latin1", 0, 16) : "";
@@ -30,13 +31,17 @@ function abrirSpan(req, socket) {
             span.setAttribute("http.status_code", status);
         terminar();
     };
-    const escrever = socket.write;
-    socket.write = function (...args) {
-        socket.write = escrever;
-        fim(statusDa(args[0]));
-        return Reflect.apply(escrever, this, args);
-    };
+    // O `ws` aceita por `write` e recusa por `end`.
+    for (const metodo of ["write", "end"]) {
+        const original = socket[metodo];
+        socket[metodo] = function (...args) {
+            fim(statusDa(args[0]));
+            return Reflect.apply(original, this, args);
+        };
+    }
     socket.once("close", () => fim());
+    // Em caminho que não existe, o Next não responde nem fecha o socket: sem o prazo, o request não deixaria linha.
+    setTimeout(() => fim(), PRAZO_MS).unref();
     return trace.setSpan(contexto, span);
 }
 export function observarUpgrades() {

@@ -33,7 +33,8 @@ const servidor = http.createServer((req, res) => {
 process.on("uncaughtException", () => {});
 servidor.on("upgrade", (req, socket) => {
   if (req.url === "/ws-aceito") socket.write("HTTP/1.1 101 Switching Protocols\r\n\r\n");
-  if (req.url === "/ws-recusado") socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+  if (req.url === "/ws-recusado") return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+  if (req.url === "/ws-sem-rota") return;
   socket.end();
 });
 servidor.listen(0, "127.0.0.1", () => {

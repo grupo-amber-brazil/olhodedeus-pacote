@@ -8,6 +8,7 @@ import type { Duplex } from "node:stream";
 import { godeyeRequestHook } from "./request-hook.js";
 
 const JA_OBSERVADO = Symbol.for("godeye.upgrade");
+const PRAZO_MS = 5_000;
 
 /** Status da primeira linha que o servidor escreve no socket: `HTTP/1.1 101 Switching Protocols`. */
 function statusDa(resposta: unknown): number | undefined {
@@ -37,13 +38,17 @@ function abrirSpan(req: IncomingMessage, socket: Duplex) {
     if (status) span.setAttribute("http.status_code", status);
     terminar();
   };
-  const escrever = socket.write;
-  socket.write = function (this: Duplex, ...args: unknown[]) {
-    socket.write = escrever;
-    fim(statusDa(args[0]));
-    return Reflect.apply(escrever, this, args) as boolean;
-  } as typeof socket.write;
+  // O `ws` aceita por `write` e recusa por `end`.
+  for (const metodo of ["write", "end"] as const) {
+    const original = socket[metodo] as (...args: unknown[]) => unknown;
+    (socket as unknown as Record<string, unknown>)[metodo] = function (this: Duplex, ...args: unknown[]) {
+      fim(statusDa(args[0]));
+      return Reflect.apply(original, this, args);
+    };
+  }
   socket.once("close", () => fim());
+  // Em caminho que não existe, o Next não responde nem fecha o socket: sem o prazo, o request não deixaria linha.
+  setTimeout(() => fim(), PRAZO_MS).unref();
   return trace.setSpan(contexto, span);
 }
 

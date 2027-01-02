@@ -23,19 +23,34 @@ const TALVEZ_EMAIL = /[A-Za-z0-9._%+-]+(@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Z
 const TELEFONE = /(?<![0-9A-Za-z])\+?55[\s.-]?\(?[1-9][0-9]\)?[\s.-]?9?[0-9]{4}[\s.-]?[0-9]{4}(?![0-9A-Za-z])/g;
 // CPF só formatado: 11 dígitos soltos se confundem com outros números.
 const CPF = /(?<![0-9])[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}(?![0-9])/g;
+// Credencial em texto de erro ou metadado: `Authorization: Bearer <token>` e JWT (três partes base64url, as duas
+// primeiras começando por `eyJ`, que é `{"` codificado). O resto do texto fica.
+const BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+// Usuário e senha dentro de uma URL (connection string de banco, Redis, AMQP): `esquema://usuario:senha@host`.
+const USUARIO_E_SENHA_NA_URL = /(?<=[a-z0-9+.-]):\/\/[^\s/@:]+:[^\s/@]+@/gi;
+// O `(?=(…))\1` consome a primeira parte de uma vez, sem tentar de novo a cada `eyJ` dela. O `$2` é o que vem colado antes.
+const JWT = /(?<![A-Za-z0-9_-])(?=(([A-Za-z0-9_-]*?)\beyJ[A-Za-z0-9_-]{5,}))\1\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g;
 /**
- * Troca e-mail, telefone com 55 e CPF formatado por `***`. Devolve a MESMA string quando não há o que trocar.
+ * Troca e-mail, telefone com 55, CPF formatado, `Bearer <token>` e JWT por `***`. Devolve a MESMA string quando não há
+ * o que trocar.
  *
  * Exemplo: `Unique constraint failed: maria@gmail.com` → `Unique constraint failed: ***`.
  */
 export function mascararDadosPessoais(texto) {
     let s = texto;
+    // Antes do e-mail: em `postgres://usuario:senha@db:5432` o host sem domínio não casa com o de e-mail e a senha ficava.
+    if (s.includes("://"))
+        s = s.replace(USUARIO_E_SENHA_NA_URL, `://${MASCARA}@`);
     if (s.includes("@"))
         s = s.replace(TALVEZ_EMAIL, (trecho, dominio) => (dominio ? MASCARA : trecho));
     if (s.includes("55"))
         s = s.replace(TELEFONE, MASCARA);
     if (s.includes("-"))
         s = s.replace(CPF, MASCARA);
+    if (/bearer/i.test(s))
+        s = s.replace(BEARER, `$1 ${MASCARA}`);
+    if (s.includes("eyJ"))
+        s = s.replace(JWT, `$2${MASCARA}`);
     return s;
 }
 const CAUDA_JA_CORTADA = /^(\[\+\d+ args\]|\[\d+ other arguments?\]|\[args omitidos\])$/;

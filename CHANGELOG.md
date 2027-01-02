@@ -32,6 +32,8 @@ se for _nenhuma_, atualizar é só trocar a tag (ver
   - `Upgrade: websocket`, que o Next atende fora do evento `request`;
   - request que terminou em erro ou sem resposta: sai sem `httpStatus`.
 - **URL hostil gastando CPU do app:** a máscara de e-mail custava o quadrado do tamanho (15 mil letras, ~130 ms).
+- **Senha de banco em URL, `Bearer` e JWT** viram `***` também na origem. Só o ingest os mascarava, e com o corte novo ele
+  receberia o segredo pela metade.
 
 ### Adicionado
 
