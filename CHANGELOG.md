@@ -12,6 +12,32 @@ se for _nenhuma_, atualizar é só trocar a tag (ver
 
 ---
 
+## [0.8.0] — 2027-01-01
+
+**Ação do consumidor: nenhuma** (só trocar a versão e atualizar o lockfile).
+
+### Corrigido
+
+- **🔴 O visitante escolhia o IP que o Olho de Deus via.** O pacote acreditava em `cf-connecting-ip` e `x-real-ip` de
+  qualquer origem. Agora o IP é o da conexão (último item do `x-forwarded-for`, ou o socket), e `cf-connecting-ip` e a
+  localização `cf-*` só valem quando a conexão vem das faixas do Cloudflare e sem `cf-worker`. `x-real-ip`,
+  `fly-client-ip`, `Forwarded`, `client.address` e `http.client_ip` deixam de ser lidos.
+- **Request que sumia do registro:**
+  - URL ou navegador longo: `name`, `path`, `userAgent`, `errorMessage` e `errorStack` são cortados nos tetos do ingest,
+    depois das máscaras;
+  - `traceparent` com a marca `00` em processo de `registerGodeyeWorker`: o provider usa `AlwaysOnSampler`;
+  - dois requests simultâneos com o mesmo `traceparent` no registro web: o `@vercel/otel` fechava o segundo sem status
+    quando o primeiro terminava.
+
+### Adicionado
+
+- `connIp`, o IP de quem abriu a conexão, só na linha de fora do request. É o sinal de que `clientIp` seguiu a regra nova.
+- `geoRegionCode`, `geoContinent`, `geoLat`, `geoLon`, `geoPostalCode` e `geoTimezone`, atrás do Cloudflare com "Add
+  visitor location headers" ligado.
+- `registerGodeyeWorker` captura IP e navegador do processo que atende HTTP.
+
+---
+
 ## [0.7.0] — 2026-10-28
 
 **Ação do consumidor: nenhuma** (só trocar a tag). Quem registra a `IORedisInstrumentation` continua

@@ -1,62 +1,10 @@
 import { SpanKind } from "@opentelemetry/api";
 import { ExportResultCode } from "@opentelemetry/core";
 import { BatchSpanProcessor, } from "@opentelemetry/sdk-trace-base";
-import { getSource, getIngestHost, sendGodeyeBatch, semDadosPessoais, } from "./config.js";
-import { enrichByTrace, setTraceEnrichment } from "./user-context.js";
+import { getSource, dentroDosTetos, getIngestHost, sendGodeyeBatch, semDadosPessoais, } from "./config.js";
+import { lerDoSpan } from "./request-data.js";
+import { enrichByTrace } from "./user-context.js";
 import { redisStatementGravavel } from "./redis-statement.js";
-// ── requestHook do HttpInstrumentation ────────────────────────────────────────
-// Captura clientIp/userAgent do IncomingMessage cru (o SERVER span do Next nao
-// expoe headers) e guarda por traceId pro exporter consumir no export().
-export function godeyeRequestHook(span, request) {
-    const kind = span.kind;
-    if (kind !== SpanKind.SERVER) {
-        return;
-    }
-    if (!("headers" in request) || !("socket" in request)) {
-        return;
-    }
-    const h = request.headers;
-    const xff = h["x-forwarded-for"];
-    const xffStr = Array.isArray(xff) ? xff[0] : xff;
-    // ⚠️ Atras da Cloudflare (proxied), o IP REAL do visitante e o cf-connecting-ip
-    // — por isso vem PRIMEIRO. O x-forwarded-for[0] costuma ser o IP de borda da
-    // Cloudflare/Railway (registrado nos EUA), o que geolocaliza errado (US em vez
-    // de BR) e faz a presenca ao vivo contar o proxy, nao o visitante. Fallbacks
-    // pra acesso direto (sem CF) ficam depois. Repo sem CF nao tem esse header →
-    // cai no x-real-ip/x-forwarded-for como antes (mudanca retrocompativel).
-    //
-    // x-forwarded-for: o ULTIMO item (v0.7.0). Atras de ALB da AWS sem Cloudflare (o caso da maioria dos produtos
-    // desde out/2026) o ALB acrescenta o IP real no fim, e o primeiro item e o que o visitante mandou: forjavel.
-    const xffUltimo = xffStr
-        ?.split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .pop();
-    const clientIp = h["cf-connecting-ip"] ||
-        h["x-real-ip"] ||
-        xffUltimo ||
-        h["fly-client-ip"] ||
-        request.socket?.remoteAddress ||
-        undefined;
-    const userAgent = h["user-agent"];
-    // Geo da Cloudflare: cf-ipcountry vem por padrao em request proxied
-    // (cf-region/cf-ipcity exigem o managed transform "Add visitor location
-    // headers"). "XX"/"T1" = desconhecido/Tor → trata como ausente (o ingest cai
-    // no geoip-lite). Quando presente, o ingest prefere esse geo sobre o geoip-lite.
-    const cfCountry = h["cf-ipcountry"];
-    const geoCountry = cfCountry && cfCountry.length === 2 && cfCountry !== "XX" && cfCountry !== "T1"
-        ? cfCountry
-        : undefined;
-    const geoRegion = h["cf-region"] || undefined;
-    const geoCity = h["cf-ipcity"] || undefined;
-    setTraceEnrichment(span.spanContext().traceId, {
-        clientIp,
-        userAgent,
-        geoCountry,
-        geoRegion,
-        geoCity,
-    });
-}
 // ── helpers puros ──────────────────────────────────────────────────────────────
 function hrToMs(start, end) {
     return Math.round(end[0] * 1000 + end[1] / 1e6 - (start[0] * 1000 + start[1] / 1e6));
@@ -140,6 +88,19 @@ export function redactQuerySecrets(pathWithQuery) {
         .join("&");
     return `${base}?${redacted}`;
 }
+function geoDe(origem) {
+    return {
+        geoCountry: origem?.geoCountry,
+        geoRegion: origem?.geoRegion,
+        geoRegionCode: origem?.geoRegionCode,
+        geoCity: origem?.geoCity,
+        geoContinent: origem?.geoContinent,
+        geoLat: origem?.geoLat,
+        geoLon: origem?.geoLon,
+        geoPostalCode: origem?.geoPostalCode,
+        geoTimezone: origem?.geoTimezone,
+    };
+}
 function exceptionOf(span) {
     const exc = span.events?.find((e) => e.name === "exception");
     return {
@@ -154,11 +115,12 @@ function exceptionOf(span) {
 //
 // Todo evento sai com dado pessoal mascarado (v0.7.0): e-mail, telefone com 55 e CPF formatado viram `***` em
 // `name`, `path`, `errorMessage`, `errorStack` e nos valores de `metadata` (o statement de SQL inclusive). O erro do
-// Prisma, por exemplo, traz os argumentos da query na mensagem. `userId`, ids de trace, `userAgent` e `clientIp`
-// ficam: o ingest usa o IP para o pais e o descarta.
+// Prisma, por exemplo, traz os argumentos da query na mensagem. `userId`, ids de trace, `userAgent` e os IPs ficam.
+//
+// O corte vem por ultimo: cortar antes deixaria e-mail, telefone ou senha pela metade, que a mascara nao reconhece.
 export function spanToPayload(span, source) {
     const payload = spanToPayloadCru(span, source);
-    return payload ? semDadosPessoais(payload) : null;
+    return payload ? dentroDosTetos(semDadosPessoais(payload)) : null;
 }
 function spanToPayloadCru(span, source) {
     const a = span.attributes;
@@ -216,18 +178,14 @@ function spanToPayloadCru(span, source) {
         if (!(httpStatus >= 100 && httpStatus <= 599)) {
             return null;
         }
-        // consome o enrich do request (clientIp/userAgent do requestHook + userId do
-        // setGodeyeUser). delete: o request acabou.
+        // A linha de fora leva o que o hook DELA resolveu; a etapa interna do Next, que nao tem hook, leva o do mapa por
+        // trace. `client.address` e `http.client_ip` nao servem: sao o primeiro item do x-forwarded-for, que o visitante
+        // escreve.
+        const doHook = lerDoSpan(span);
         const enrich = enrichByTrace.get(sc.traceId);
         enrichByTrace.delete(sc.traceId);
-        const userAgent = (a["user_agent.original"] ?? a["http.user_agent"]) ?? enrich?.userAgent;
-        // enrich PRIMEIRO: o requestHook resolve o IP real CF-aware (cf-connecting-ip
-        // antes de x-forwarded-for). O atributo client.address/net.peer.ip vem do
-        // socket = IP da BORDA (Cloudflare/Railway, tipicamente US) atras de proxy —
-        // usa-lo geolocaliza errado e faz a presenca ao vivo colapsar todos os
-        // visitantes num IP so. Fallback pro atributo quando o hook nao rodou.
-        const clientIp = enrich?.clientIp ??
-            (a["client.address"] ?? a["http.client_ip"] ?? a["net.peer.ip"]);
+        const origem = doHook ?? enrich;
+        const userAgent = (a["user_agent.original"] ?? a["http.user_agent"]) ?? (doHook ? undefined : enrich?.userAgent);
         const exc = exceptionOf(span);
         return {
             source,
@@ -244,12 +202,10 @@ function spanToPayloadCru(span, source) {
             spanId: sc.spanId,
             parentSpanId: getParentSpanId(span),
             userAgent,
-            clientIp,
+            clientIp: origem?.clientIp,
+            connIp: doHook?.connIp,
             userId: enrich?.userId,
-            // Geo da Cloudflare (quando atras da CF) — o ingest prefere sobre geoip-lite.
-            geoCountry: enrich?.geoCountry,
-            geoRegion: enrich?.geoRegion,
-            geoCity: enrich?.geoCity,
+            ...geoDe(origem),
             errorMessage: exc.errorMessage,
             errorStack: exc.errorStack,
         };

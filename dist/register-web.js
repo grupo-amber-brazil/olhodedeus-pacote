@@ -7,7 +7,7 @@
 //   }
 import { registerOTel } from "@vercel/otel";
 import { configureGodeye, sendGodeyeEvent } from "./config.js";
-import { createGodeyeBatchProcessor, godeyeRequestHook } from "./span-processor.js";
+import { createGodeyeBatchProcessor } from "./span-processor.js";
 export async function registerGodeye(options) {
     configureGodeye(options);
     console.log("[godeye] registerGodeye() source=", options.source, "runtime=", process.env.NEXT_RUNTIME);
@@ -24,6 +24,9 @@ export async function registerGodeye(options) {
         // DB vem da client extension do Prisma / do wrapper de postgres.js.
         if (process.env.NEXT_RUNTIME === "nodejs") {
             const { HttpInstrumentation } = await import("@opentelemetry/instrumentation-http");
+            // ⚠️ Nunca import estatico: o modulo usa `node:net`, e o `next build` de app com middleware quebra
+            // (`UnhandledSchemeError: Reading from "node:net"`).
+            const { godeyeRequestHook } = await import("./request-hook.js");
             instrumentations.push(new HttpInstrumentation({ requestHook: godeyeRequestHook }));
         }
         registerOTel({

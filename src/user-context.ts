@@ -10,16 +10,24 @@
 import { trace } from "@opentelemetry/api";
 import { captureUserEnabled } from "./config.js";
 
-export interface TraceEnrichment {
+// Localizacao que a Cloudflare calculou, quando o request passou por ela. O ingest
+// do Olho de Deus prefere esse geo sobre a base embarcada.
+export interface GeoDoRequest {
+  geoCountry?: string;
+  geoRegion?: string;
+  geoRegionCode?: string;
+  geoCity?: string;
+  geoContinent?: string;
+  geoLat?: number;
+  geoLon?: number;
+  geoPostalCode?: string;
+  geoTimezone?: string;
+}
+
+export interface TraceEnrichment extends GeoDoRequest {
   clientIp?: string;
   userAgent?: string;
   userId?: string;
-  // Geo da Cloudflare (headers cf-ipcountry/cf-region/cf-ipcity), quando o app
-  // roda atras da CF. O ingest do Olho de Deus prefere esse geo sobre o
-  // geoip-lite (mais preciso — vem do IP real do visitante). Opcionais.
-  geoCountry?: string;
-  geoRegion?: string;
-  geoCity?: string;
 }
 
 // Chave = traceId (estavel no request inteiro). Ancorado no globalThis (nao um

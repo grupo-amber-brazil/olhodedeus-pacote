@@ -18,6 +18,8 @@ export declare function getIngestUrl(): string;
 export declare function getIngestHost(): string;
 export declare function captureUserEnabled(): boolean;
 export declare function semDadosPessoais(payload: GodeyePayload): GodeyePayload;
+/** Sempre o ultimo passo, depois das mascaras. */
+export declare function dentroDosTetos(payload: GodeyePayload): GodeyePayload;
 /** Exposto para teste. */
 export declare function pausaDoIngest(): number;
 /** Exposto para teste. */

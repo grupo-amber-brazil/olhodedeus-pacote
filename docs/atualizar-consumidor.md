@@ -13,7 +13,7 @@ de código do app muda.
 ## O prompt curto (o que dá pra decorar)
 
 > Atualiza o `@amber/olho-de-deus` pra **vX.Y.Z** seguindo o runbook em
-> `github.com/amber-brazil/olhodedeus-pacote/blob/main/docs/atualizar-consumidor.md`
+> `github.com/grupo-amber-brazil/olhodedeus-pacote/blob/main/docs/atualizar-consumidor.md`
 
 Só isso. O agente lê este arquivo e encontra o resto. Use a versão longa abaixo
 quando quiser ser explícito (ou quando o chat não tiver acesso à web).
@@ -23,7 +23,7 @@ quando quiser ser explícito (ou quando o chat não tiver acesso à web).
 > Atualize o pacote `@amber/olho-de-deus` para a versão **vX.Y.Z**.
 >
 > 1. No `package.json`, troque a tag da dependência para
->    `github:amber-brazil/olhodedeus-pacote#vX.Y.Z`.
+>    `github:grupo-amber-brazil/olhodedeus-pacote#vX.Y.Z`.
 > 2. Rode o install do gerenciador que este repo usa (`pnpm install` ou
 >    `npm install`) para **atualizar o lockfile**. Isso é obrigatório.
 > 3. Rode o build/typecheck do projeto para confirmar que nada quebrou.

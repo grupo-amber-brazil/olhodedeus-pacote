@@ -41,8 +41,8 @@ export function captureUserEnabled() {
 }
 // ── dado pessoal ──────────────────────────────────────────────────────────────
 // Todo evento sai com e-mail, telefone com 55 e CPF formatado trocados por `***` em `name`, `path`, `errorMessage`,
-// `errorStack` e nos valores de `metadata` (v0.7.0). `userId`, ids de trace, `userAgent` e `clientIp` ficam: o
-// ingest usa o IP para o pais e o descarta. O ingest repete a mesma limpeza antes de gravar.
+// `errorStack` e nos valores de `metadata` (v0.7.0). `userId`, ids de trace, `userAgent` e os IPs ficam. O ingest
+// repete a mesma limpeza antes de gravar.
 const CAMPOS_DE_TEXTO_LIVRE = ["name", "path", "errorMessage", "errorStack"];
 export function semDadosPessoais(payload) {
     const limpo = { ...payload };
@@ -54,6 +54,21 @@ export function semDadosPessoais(payload) {
     if (limpo.metadata !== undefined)
         limpo.metadata = mascararNoValor(limpo.metadata);
     return limpo;
+}
+// ── tetos do ingest ───────────────────────────────────────────────────────────
+// O ingest recusa o evento inteiro quando um destes campos passa do teto. Sem o corte, `?x=AAAA…` bastava para um
+// request sumir do registro. Espelho de `src/lib/ingest/event-schema.ts` do Olho de Deus.
+const TETOS = { name: 512, path: 4096, userAgent: 2048, errorMessage: 2048, errorStack: 16384 };
+/** Sempre o ultimo passo, depois das mascaras. */
+export function dentroDosTetos(payload) {
+    const cortado = { ...payload };
+    for (const [campo, teto] of Object.entries(TETOS)) {
+        const v = cortado[campo];
+        // O `replace` tira a metade de um par UTF-16 que o corte tenha separado.
+        if (typeof v === "string" && v.length > teto)
+            cortado[campo] = v.slice(0, teto).replace(/[\uD800-\uDBFF]$/, "");
+    }
+    return cortado;
 }
 // ── 429 do ingest ─────────────────────────────────────────────────────────────
 // Molde do Sentry: o emissor que recebe 429 para de enviar ate vencer o `Retry-After` e DESCARTA o que surgir no
@@ -122,7 +137,7 @@ export function sendGodeyeEvent(event) {
             "Content-Type": "application/json",
             "x-godeye-token": token,
         },
-        body: JSON.stringify(semDadosPessoais(event)),
+        body: JSON.stringify(dentroDosTetos(semDadosPessoais(event))),
         signal: controller.signal,
     })
         .then(registrarResposta)

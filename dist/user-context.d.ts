@@ -1,10 +1,18 @@
-export interface TraceEnrichment {
+export interface GeoDoRequest {
+    geoCountry?: string;
+    geoRegion?: string;
+    geoRegionCode?: string;
+    geoCity?: string;
+    geoContinent?: string;
+    geoLat?: number;
+    geoLon?: number;
+    geoPostalCode?: string;
+    geoTimezone?: string;
+}
+export interface TraceEnrichment extends GeoDoRequest {
     clientIp?: string;
     userAgent?: string;
     userId?: string;
-    geoCountry?: string;
-    geoRegion?: string;
-    geoCity?: string;
 }
 export declare const enrichByTrace: Map<string, TraceEnrichment>;
 export declare function setTraceEnrichment(traceId: string, patch: Partial<TraceEnrichment>): void;
