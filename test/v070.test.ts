@@ -6,7 +6,8 @@ import type { IncomingMessage } from "node:http";
 
 import { mascararDadosPessoais, MASCARA } from "../src/dados-pessoais.js";
 import { redisStatementGravavel, redisStatementSerializer } from "../src/redis-statement.js";
-import { godeyeRequestHook, spanToPayload } from "../src/span-processor.js";
+import { godeyeRequestHook } from "../src/request-hook.js";
+import { spanToPayload } from "../src/span-processor.js";
 import { enrichByTrace } from "../src/user-context.js";
 import { pausaDoIngest, sendGodeyeBatch, sendGodeyeEvent, zerarPausaDoIngest } from "../src/config.js";
 
@@ -64,7 +65,7 @@ test("span-processor: erro do Prisma com e-mail e SQL com literal saem mascarado
 
 test("requestHook: IP é o último item do X-Forwarded-For", () => {
   const traceId = "1af7651916cd43dd8448eb211c80319c";
-  const s = { kind: SpanKind.SERVER, spanContext: () => ({ traceId, spanId: "c7ad6b7169203331", traceFlags: 1 }) } as unknown as Span;
+  const s = { kind: SpanKind.SERVER, setAttribute: () => s, end: () => {}, spanContext: () => ({ traceId, spanId: "c7ad6b7169203331", traceFlags: 1 }) } as unknown as Span;
   const req = { headers: { "x-forwarded-for": "1.2.3.4, 177.10.20.30" }, socket: {} } as unknown as IncomingMessage;
   godeyeRequestHook(s, req);
   assert.equal(enrichByTrace.get(traceId)?.clientIp, "177.10.20.30");

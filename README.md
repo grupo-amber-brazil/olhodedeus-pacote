@@ -12,7 +12,7 @@ bug vive **aqui**, não em 5 repos.
 ## Instalar
 
 ```bash
-pnpm add github:grupo-amber-brazil/olhodedeus-pacote#v0.7.0
+pnpm add github:grupo-amber-brazil/olhodedeus-pacote#v0.8.0
 ```
 
 O `@opentelemetry/api` é peer dep — projetos Next normalmente já têm. Se faltar:
@@ -133,6 +133,11 @@ como defesa (`redisStatementGravavel`): fica o comando e as chaves, e o `EVAL` c
   e-mail, telefone com 55 e CPF formatado viram `***` em `name`, `path`, `errorMessage`,
   `errorStack` e `metadata` (o erro do Prisma traz os argumentos da query na mensagem).
   O ingest repete a mesma limpeza antes de gravar (`src/dados-pessoais.ts`, espelhado).
+- **IP do visitante não é o que ele declara.** Vale o da conexão: o último item do `x-forwarded-for`, que o balanceador
+  acrescenta, ou o socket. `cf-connecting-ip` e a localização `cf-*` só valem quando a conexão vem das faixas do
+  Cloudflare (`src/cloudflare-ranges.ts`) e não é de um Worker. O IP da conexão vai junto, em `connIp`.
+- **Nenhum request some por causa do que o visitante manda:** campo longo é cortado no teto do ingest, depois das
+  máscaras, e `traceparent` não desliga a gravação.
 - **DB via Prisma extension**, não `@prisma/instrumentation` (que quebra sob OTel SDK 2.x).
 - **Nunca emitir payload que o ingest rejeita.** O ingest valida item a item desde
   julho de 2026, e desde outubro regrava item a item o lote que o banco recusa: um
@@ -150,7 +155,7 @@ testar função pura. Testes em `test/`, saída em `.test-out/` (gitignored).
 
 ## Status
 
-`v0.7` — HTTP (entrada e saída), `db_query`, Redis, jobs e `userId` em produção nos
+`v0.8` — HTTP (entrada e saída), `db_query`, Redis, jobs e `userId` em produção nos
 repos da Amber. `userId` usa o map por `traceId` e **não funciona em pages-router**
 (webhook-first): o span SERVER não fica ativo dentro do handler. Vínculo continua
 possível pelo `traceId` via `db_query`. Endurecimento por OTel baggage e dedup dos

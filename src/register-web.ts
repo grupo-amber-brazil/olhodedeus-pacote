@@ -9,7 +9,7 @@ import { registerOTel } from "@vercel/otel";
 import type { Instrumentation } from "@opentelemetry/instrumentation";
 
 import { configureGodeye, sendGodeyeEvent, type GodeyeOptions } from "./config.js";
-import { createGodeyeBatchProcessor, godeyeRequestHook } from "./span-processor.js";
+import { createGodeyeBatchProcessor } from "./span-processor.js";
 
 export async function registerGodeye(options: GodeyeOptions): Promise<void> {
   configureGodeye(options);
@@ -34,6 +34,11 @@ export async function registerGodeye(options: GodeyeOptions): Promise<void> {
       const { HttpInstrumentation } = await import(
         "@opentelemetry/instrumentation-http"
       );
+      // ⚠️ Nunca import estatico: os modulos usam `node:net` e `node:http`, e o `next build` de app com middleware quebra
+      // (`UnhandledSchemeError: Reading from "node:net"`).
+      const { godeyeRequestHook } = await import("./request-hook.js");
+      const { observarUpgrades } = await import("./upgrade.js");
+      observarUpgrades();
       instrumentations.push(
         new HttpInstrumentation({ requestHook: godeyeRequestHook }),
       );

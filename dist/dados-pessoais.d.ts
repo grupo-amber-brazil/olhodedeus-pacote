@@ -15,7 +15,8 @@ export declare const MASCARA = "***";
 export declare const REDIS_STATEMENT_MAX = 300;
 export declare const REDIS_ARGS_OMITIDOS = "[args omitidos]";
 /**
- * Troca e-mail, telefone com 55 e CPF formatado por `***`. Devolve a MESMA string quando não há o que trocar.
+ * Troca e-mail, telefone com 55, CPF formatado, `Bearer <token>` e JWT por `***`. Devolve a MESMA string quando não há
+ * o que trocar.
  *
  * Exemplo: `Unique constraint failed: maria@gmail.com` → `Unique constraint failed: ***`.
  */
